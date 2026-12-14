@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Стенограмма — ралли</title>
+<meta name="claude:search" content="Браузерная 3D-гонка в жанре ралли: тринадцать машин, похожих на настоящие раллийные автомобили, и десять спецучастков — лес, тайга, осень, зима, ночь, пустыня, каньон, горный серпантин, дождь и саванна. Голосовая и экранная стенограмма поворотов, вид из салона с рулём и приборами, физика с подвеской и заносами. Управление с клавиатуры, геймпада и сенсорного экрана.">
+<meta name="theme-color" content="#111214">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;0,800;1,700;1,800&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body data-screen="s-menu">
+<canvas id="gl"></canvas>
+<div id="boot"><b>СТЕНОГРАММА</b><span>загрузка…</span></div>
+
+<div id="ui">
+  <!-- Главное меню -->
+  <section id="s-menu" class="scr on">
+    <div class="menu-l">
+      <div class="logo"><span class="k">СТЕНОГРАММА</span><span class="s">ралли · спецучастки · штурман</span></div>
+      <nav class="vnav">
+        <button class="btn pri" data-act="play">Новый заезд</button>
+        <button class="btn" data-act="quick">Быстрый старт</button>
+        <button class="btn" data-act="settings">Настройки</button>
+        <button class="btn" data-act="help">Управление</button>
+      </nav>
+      <p class="foot">13 машин · 10 спецучастков · голосовая стенограмма · вид из салона</p>
+    </div>
+  </section>
+
+  <!-- Выбор машины -->
+  <section id="s-cars" class="scr">
+    <header class="bar">
+      <button class="btn ghost" data-act="back-menu">← Меню</button>
+      <h2>Автомобиль</h2>
+      <button class="btn pri" data-act="to-stages">Этап →</button>
+    </header>
+    <div class="car-info">
+      <div class="cls" id="ci-cls"></div>
+      <h3 id="ci-name"></h3>
+      <p class="proto" id="ci-proto"></p>
+      <div class="stats" id="ci-stats"></div>
+      <p class="cnote" id="ci-note"></p>
+    </div>
+    <div class="car-nav"><button class="arrow" data-act="car-prev" aria-label="Предыдущая">‹</button><button class="arrow" data-act="car-next" aria-label="Следующая">›</button></div>
+    <div class="car-strip" id="car-strip"></div>
+  </section>
+
+  <!-- Выбор этапа -->
+  <section id="s-stages" class="scr">
+    <header class="bar">
+      <button class="btn ghost" data-act="back-cars">← Машина</button>
+      <h2>Спецучасток</h2>
+      <button class="btn pri" data-act="start">Старт →</button>
+    </header>
+    <div class="stage-grid" id="stage-grid"></div>
+  </section>
+
+  <!-- Загрузка -->
+  <section id="s-load" class="scr">
+    <div class="load">
+      <span class="lk">Спецучасток</span>
+      <h2 id="ld-name"></h2>
+      <p id="ld-sub"></p>
+      <div class="pbar"><i id="ld-bar"></i></div>
+      <p class="lmsg" id="ld-msg"></p>
+      <p class="tip" id="ld-tip"></p>
+    </div>
+  </section>
+
+  <!-- Заезд -->
+  <section id="s-hud" class="scr hud">
+    <div class="notes" id="notes"></div>
+    <div class="tl panel">
+      <div class="st-name" id="h-stage"></div>
+      <div class="timer" id="h-time">0:00.00</div>
+      <div class="split" id="h-split"></div>
+      <div class="prog"><i id="h-prog"></i></div>
+      <div class="dist" id="h-dist"></div>
+    </div>
+    <canvas id="minimap" class="panel" width="170" height="170"></canvas>
+    <div class="tacho panel">
+      <svg viewBox="0 0 120 120" class="rpm"><circle cx="60" cy="60" r="50" pathLength="100" class="bg"/><circle cx="60" cy="60" r="50" pathLength="100" class="fg" id="h-rpm"/></svg>
+      <div class="spd"><b id="h-spd">0</b><small>км/ч</small></div>
+      <div class="gear" id="h-gear">1</div>
+      <div class="dmg" title="Повреждения"><i id="h-dmg"></i></div>
+    </div>
+    <div class="msg" id="h-msg"></div>
+    <div class="count" id="h-count"></div>
+    <div class="topbtns">
+      <button class="ibtn" data-act="cam" title="Камера (C)" aria-label="Камера"><svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="12" cy="13" r="3.5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
+      <button class="ibtn" data-act="reset" title="На трассу (R)" aria-label="Вернуть на трассу"><svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2.1-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M4 4v5h5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button class="ibtn" data-act="pause" title="Пауза (Esc)" aria-label="Пауза"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg></button>
+    </div>
+    <div class="touch" id="touch">
+      <div class="steer-btns"><button id="t-left" class="tbtn" aria-label="Влево"><svg viewBox="0 0 24 24"><path d="M15 4 7 12l8 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button id="t-right" class="tbtn" aria-label="Вправо"><svg viewBox="0 0 24 24"><path d="m9 4 8 8-8 8" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+      <div id="t-swipe" class="swipe"><i></i><span>ведите пальцем влево-вправо</span></div>
+      <div class="pedals">
+        <div class="gears"><button id="t-gu" class="tbtn sm">+</button><button id="t-gd" class="tbtn sm">−</button></div>
+        <button id="t-hb" class="tbtn hb">РУЧНИК</button>
+        <button id="t-brake" class="tbtn ped brake">ТОРМОЗ</button>
+        <button id="t-gas" class="tbtn ped gas">ГАЗ</button>
+      </div>
+    </div>
+    <div class="rotate-hint">Поверните телефон горизонтально</div>
+  </section>
+
+  <!-- Пауза -->
+  <section id="s-pause" class="ovl">
+    <div class="card">
+      <h2>Пауза</h2>
+      <div class="vnav">
+        <button class="btn pri" data-act="resume">Продолжить</button>
+        <button class="btn" data-act="restart">Перезапустить этап</button>
+        <button class="btn" data-act="settings">Настройки</button>
+        <button class="btn" data-act="help">Управление</button>
+        <button class="btn ghost" data-act="quit">Выйти в меню</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Финиш -->
+  <section id="s-finish" class="ovl">
+    <div class="card wide">
+      <span class="lk" id="f-sub"></span>
+      <h2 id="f-title">Финиш</h2>
+      <div class="ftime" id="f-time">0:00.00</div>
+      <p class="delta" id="f-delta"></p>
+      <div class="fstats" id="f-stats"></div>
+      <div class="hnav">
+        <button class="btn pri" data-act="next-stage">Следующий этап</button>
+        <button class="btn" data-act="restart">Ещё раз</button>
+        <button class="btn ghost" data-act="quit">Меню</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Настройки -->
+  <section id="s-settings" class="ovl">
+    <div class="card wide">
+      <h2>Настройки</h2>
+      <div class="sets" id="set-body"></div>
+      <div class="hnav"><button class="btn pri" data-act="close-settings">Готово</button><button class="btn ghost" data-act="fullscreen">Во весь экран</button></div>
+    </div>
+  </section>
+
+  <!-- Управление -->
+  <section id="s-help" class="ovl">
+    <div class="card wide">
+      <h2>Управление</h2>
+      <div class="help">
+        <div><h4>Клавиатура</h4>
+          <dl>
+            <dt>↑ / W</dt><dd>Газ</dd><dt>↓ / S</dt><dd>Тормоз, задний ход</dd><dt>← → / A D</dt><dd>Руль</dd>
+            <dt>Пробел</dt><dd>Ручник</dd><dt>Q / E</dt><dd>Передача вниз / вверх (ручная КПП)</dd>
+            <dt>C</dt><dd>Камера: сзади, дальняя, капот, салон, бампер</dd><dt>R</dt><dd>Вернуть на трассу (+5 с)</dd>
+            <dt>V</dt><dd>Голос штурмана</dd><dt>H</dt><dd>Скрыть подсказки</dd><dt>Esc</dt><dd>Пауза</dd>
+          </dl>
+        </div>
+        <div><h4>Телефон и геймпад</h4>
+          <p>Слева — руль (кнопки или свайп, выбирается в настройках), справа — газ, тормоз и ручник. Играйте в горизонтальной ориентации.</p>
+          <p>Геймпад: левый стик — руль, курки — газ и тормоз, A / X — ручник, бамперы — передачи, Y — камера.</p>
+          <h4>Стенограмма</h4>
+          <p>Цифра — скорость поворота: <b>6</b> почти прямо, <b>1</b> очень медленно, <b>шпилька</b> — разворот. «Сто», «пятьдесят» — метры до следующего поворота, «в» — следующий сразу за этим. «Закрывается» — поворот становится круче, «не резать» — камни внутри.</p>
+        </div>
+      </div>
+      <div class="hnav"><button class="btn pri" data-act="close-help">Понятно</button></div>
+    </div>
+  </section>
+</div>
+
+<script src="js/lib/three.min.js"></script>
+<script src="js/util.js"></script>
+<script src="js/cars.js"></script>
+<script src="js/pacenotes.js"></script>
+<script src="js/world.js"></script>
+<script src="js/physics.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/input.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
