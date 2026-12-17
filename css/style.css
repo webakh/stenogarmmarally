@@ -8,7 +8,7 @@
 }
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;height:100%;overflow:hidden;background:#111214;color:var(--ink);font:16px/1.5 var(--body)}
-body{user-select:none;-webkit-user-select:none;touch-action:none}
+body{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:none}
 #gl{position:fixed;inset:0;width:100%;height:100%;display:block}
 #boot{position:fixed;inset:0;display:grid;place-content:center;gap:6px;text-align:center;background:#111214;z-index:50}
 #boot b{font:italic 800 44px/1 var(--disp);letter-spacing:.02em}#boot span{color:var(--mute)}
@@ -97,6 +97,8 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
 .hud .panel{position:absolute;background:var(--panel);border:1px solid var(--line);border-radius:6px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
 .hud>*{pointer-events:none}
 .hud .topbtns,.hud .touch{pointer-events:auto}
+/* .scr.on>* включал касания для всех панелей HUD (таймер, тахометр, сообщения) — они могли перехватывать пальцы над кнопками */
+.scr.hud.on>*{pointer-events:none}.scr.hud.on>.topbtns{pointer-events:auto}
 .tl{left:calc(16px + var(--sal));top:calc(14px + var(--sat));padding:10px 16px 12px;min-width:200px}
 .st-name{font:700 15px var(--disp);color:var(--mute);letter-spacing:.03em}
 .timer{font:800 40px/1 var(--disp);font-variant-numeric:tabular-nums;letter-spacing:.01em}
@@ -163,10 +165,11 @@ button:focus-visible,input:focus-visible{outline:3px solid var(--acc);outline-of
 .touchdev .touch{display:block}
 .touch>*{pointer-events:auto}
 .tbtn{display:grid;place-items:center;background:rgba(16,17,20,.46);border:1.5px solid rgba(255,255,255,.28);border-radius:14px;color:#fff;font:800 16px var(--disp);letter-spacing:.04em;touch-action:none;transition:background .08s,transform .08s}
-.tbtn.on{background:rgba(255,255,255,.32);transform:scale(.96)}
+.tbtn{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}.tbtn svg{pointer-events:none}
+.tbtn.on{background:rgba(255,255,255,.32);box-shadow:inset 0 0 0 2px rgba(255,255,255,.55)}
 .tbtn svg{width:44px;height:44px}
 .steer-btns{position:absolute;left:calc(14px + var(--sal));bottom:calc(16px + var(--sab));display:flex;gap:12px}
-.steer-btns .tbtn{width:min(19vw,124px);height:min(30vh,130px)}
+.steer-btns .tbtn{width:min(20vw,132px);height:min(34vh,140px)}
 .swipe{display:none;position:absolute;left:calc(14px + var(--sal));bottom:calc(16px + var(--sab));width:min(40vw,300px);height:min(30vh,130px);border-radius:16px;background:rgba(16,17,20,.36);border:1.5px dashed rgba(255,255,255,.3);touch-action:none}
 .swipe i{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px 0 0 -32px;border-radius:50%;background:rgba(255,255,255,.85)}
 .swipe span{position:absolute;left:0;right:0;bottom:8px;text-align:center;font-size:12px;color:var(--mute)}
@@ -203,6 +206,10 @@ body.swipe .swipe{display:block}body.swipe .steer-btns{display:none}
 .seg button{min-height:44px;padding:8px 16px;border:1px solid var(--line);border-radius:4px;background:rgba(255,255,255,.05);font:600 17px var(--disp)}
 .seg button.on{background:#fff;color:#111;border-color:#fff}
 input[type=range]{width:100%;max-width:360px;accent-color:var(--acc);height:32px}
+.sets label b{color:var(--ink);font-weight:700}
+.vrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.vrow select{flex:1 1 220px;min-height:44px;padding:8px 12px;border:1px solid var(--line);border-radius:4px;background:#1b1c20;color:var(--ink);font:600 16px var(--body)}
+.btn.sm{min-height:44px;padding:8px 16px;font-size:17px}
 .help{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:24px}
 .help h4{margin:0 0 8px;font:700 20px var(--disp);color:var(--acc2)}
 .help p{margin:0 0 12px;color:var(--mute);font-size:15px}.help p b{color:var(--ink)}
