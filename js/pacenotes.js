@@ -101,15 +101,42 @@
   };
 
   /* Штурман: очередь голосовых подсказок */
-  R.CoDriver = function (notes, opts) {
+  /* Голоса: штурман в ралли почти всегда мужчина, поэтому по умолчанию ищем мужской русский голос,
+     причём «нейросетевые» (Natural / Online в Edge, Enhanced/Premium на iOS/macOS) — в приоритете. */
+  const MALE = /dmitr|дмитр|pavel|павел|yuri|юри|maxim|максим|aleksandr|александр|nikolai|николай|ivan|иван|\bmale|муж|ru-ru-x-ru[cd]|ru-ru-x-dfc|ru-ru-standard-b|ru-ru-standard-d|ru-ru-wavenet-b|ru-ru-wavenet-d/i;
+  const FEMALE = /svetlana|светлана|irina|ирина|milena|милена|katya|катя|ekaterina|екатерина|alena|алёна|алена|dariya|дарья|polina|полина|tatyana|татьяна|anna|анна|female|жен/i;
+  const QUALITY = /natural|online|neural|enhanced|premium|wavenet/i;
+  const isRu = v => /^ru/i.test(v.lang) || /russian|русск/i.test(v.name);
+  const score = v => (MALE.test(v.name) ? 40 : FEMALE.test(v.name) ? 0 : 15) + (QUALITY.test(v.name) ? 30 : 0) + (v.localService ? 2 : 0);
+  const listVoices = function () {
+    if (!window.speechSynthesis) return [];
+    return speechSynthesis.getVoices().filter(isRu).sort((a, b) => score(b) - score(a)).map(v => ({
+      name: v.name, voice: v,
+      label: v.name.replace(/^(Microsoft|Google|Apple)\s+/i, '').replace(/\s*-\s*Russian.*$/i, '').replace(/\s*\(Russia\)/i, '') + (MALE.test(v.name) ? ' · мужской' : FEMALE.test(v.name) ? ' · женский' : '') + (QUALITY.test(v.name) ? ' · HD' : '')
+    }));
+  };
+  R.CoDriver = Object.assign(function (notes, opts) {
     this.notes = notes; this.next = 0; this.queue = []; this.speaking = false; this.opts = opts;
     this.voice = null;
     const synth = window.speechSynthesis;
     this.ok = !!synth && typeof SpeechSynthesisUtterance !== 'undefined';
-    const pick = () => { if (!this.ok) return; const vs = synth.getVoices(); this.voice = vs.find(v => /^ru/i.test(v.lang) && /google|yandex|milena|irina|pavel|natalia|svetlana|dmitry/i.test(v.name)) || vs.find(v => /^ru/i.test(v.lang)) || null; };
+    const pick = () => this.setVoice(this.opts.voiceName);
     pick(); if (this.ok && synth.addEventListener) synth.addEventListener('voiceschanged', pick);
-  };
+  }, { voices: listVoices });
   R.CoDriver.prototype = {
+    setVoice(name) {
+      if (!this.ok) return;
+      this.opts.voiceName = name || '';
+      const vs = R.CoDriver.voices();
+      const v = (name && vs.find(x => x.name === name)) || vs[0];
+      this.voice = v ? v.voice : null;
+    },
+    preview() {
+      if (!this.ok) return;
+      const was = this.opts.voice; this.opts.voice = true;
+      this.reset(); this.say('Левый четыре, сто, в правый два не резать', null);
+      this.opts.voice = was;
+    },
     reset() { this.next = 0; this.queue = []; if (this.ok) { try { speechSynthesis.cancel(); } catch (e) { } } this.speaking = false; },
     say(text, s) {
       if (!this.ok || !this.opts.voice) return;
@@ -122,7 +149,9 @@
       if (!it) return;
       const u = new SpeechSynthesisUtterance(it.text);
       u.lang = 'ru-RU'; if (this.voice) u.voice = this.voice;
-      u.rate = 1.22; u.pitch = 1; u.volume = Math.max(.2, this.opts.vol);
+      const calm = this.opts.style === 'calm', hd = this.voice && QUALITY.test(this.voice.name);
+      // «нейросетевые» голоса и так говорят живо — их ускоряем меньше
+      u.rate = calm ? 1.0 : hd ? 1.15 : 1.28; u.pitch = calm ? 1 : .9; u.volume = Math.max(.2, this.opts.vol);
       this.speaking = true;
       const done = () => { this.speaking = false; setTimeout(() => this.pump(this.curS), 30); };
       u.onend = done; u.onerror = done;

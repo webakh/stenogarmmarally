@@ -10,7 +10,7 @@
     mid: { cell: 5, margin: 230, far: 620, trees: .65, shadows: true, shadowSize: 1024, treeShadows: false, pr: 1.25, fx: .8, low: false },
     high: { cell: 4, margin: 260, far: 760, trees: 1, shadows: true, shadowSize: 2048, treeShadows: true, pr: 2, fx: 1, low: false }
   };
-  const defaults = { quality: 'auto', voice: true, notesUI: true, vol: .8, auto: true, assist: true, cam: 'chase', touch: 'buttons', units: 'kmh' };
+  const defaults = { quality: 'auto', voice: true, notesUI: true, vol: .8, auto: true, assist: true, cam: 'chase', touch: 'buttons', units: 'kmh', steerSens: 1.25, voiceName: '', voiceStyle: 'pro' };
   const settings = Object.assign({}, defaults, R.store.get('settings', {}));
   const saveSettings = () => R.store.set('settings', settings);
   const qKey = () => settings.quality === 'auto' ? (R.isMobile ? 'low' : 'mid') : settings.quality;
@@ -184,9 +184,25 @@
       '<label>Коробка передач</label>' + seg('auto', [[true, 'Автомат'], [false, 'Ручная (Q / E)']]) +
       '<label>Помощники (ABS, ТКС, контрруление)</label>' + seg('assist', [[true, 'Включены'], [false, 'Симулятор']]) +
       '<label>Руление на телефоне</label>' + seg('touch', [['buttons', 'Кнопки'], ['swipe', 'Свайп-руль']]) +
+      '<label>Голос штурмана: диктор</label><div class="vrow"><select id="set-vname">' + voiceOptions() + '</select><button class="btn ghost sm" id="set-vtest" type="button">Прослушать</button></div>' +
+      '<label>Манера штурмана</label>' + seg('voiceStyle', [['pro', 'Быстрая, как в WRC'], ['calm', 'Спокойная']]) +
+      '<label>Чувствительность руля: <b id="sens-v">' + Math.round(settings.steerSens * 100) + '%</b></label><input type="range" id="set-sens" min="0.5" max="2" step="0.05" value="' + settings.steerSens + '">' +
       '<label>Громкость</label><input type="range" id="set-vol" min="0" max="1" step="0.05" value="' + settings.vol + '">';
     $('set-vol').addEventListener('input', e => { settings.vol = +e.target.value; audio.setVol(settings.vol); if (codriver) codriver.opts.vol = settings.vol; saveSettings(); });
+    $('set-sens').addEventListener('input', e => { settings.steerSens = +e.target.value; $('sens-v').textContent = Math.round(settings.steerSens * 100) + '%'; input.sens = settings.steerSens; saveSettings(); });
+    $('set-vname').addEventListener('change', e => { settings.voiceName = e.target.value; saveSettings(); applySettings(); getCodriver().preview(); });
+    $('set-vtest').addEventListener('click', () => getCodriver().preview());
   }
+  function voiceOptions() {
+    const vs = R.CoDriver.voices(), cur = settings.voiceName;
+    const esc = t => t.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+    return '<option value="">Авто (лучший мужской голос)</option>' + vs.map(v => '<option value="' + esc(v.name) + '"' + (v.name === cur ? ' selected' : '') + '>' + esc(v.label) + '</option>').join('');
+  }
+  function getCodriver() {
+    if (!codriver) codriver = new R.CoDriver([], { voice: settings.voice, vol: settings.vol, voiceName: settings.voiceName, style: settings.voiceStyle });
+    return codriver;
+  }
+  if (window.speechSynthesis && speechSynthesis.addEventListener) speechSynthesis.addEventListener('voiceschanged', () => { if ($('s-settings').classList.contains('on')) renderSettings(); });
   $('set-body').addEventListener('click', e => {
     const b = e.target.closest('.seg button'); if (!b) return;
     const key = b.parentNode.dataset.key; let v = b.dataset.v; if (v === 'true') v = true; else if (v === 'false') v = false;
@@ -198,7 +214,8 @@
     document.body.classList.toggle('swipe', settings.touch === 'swipe');
     document.body.classList.toggle('manual', !settings.auto);
     document.body.classList.toggle('nonotes', !settings.notesUI);
-    if (codriver) { codriver.opts.voice = settings.voice; if (!settings.voice) codriver.reset(); }
+    input.sens = settings.steerSens;
+    if (codriver) { codriver.opts.voice = settings.voice; codriver.opts.style = settings.voiceStyle; codriver.setVoice(settings.voiceName); if (!settings.voice) codriver.reset(); }
   }
 
   /* ---------- Действия ---------- */
@@ -264,7 +281,7 @@
     $('ld-tip').textContent = TIPS[(Math.random() * TIPS.length) | 0];
     const prog = (p, msg) => { $('ld-bar').style.width = Math.round(p * 100) + '%'; $('ld-msg').textContent = msg; };
     const Q = QUALITY[qKey()];
-    if (!codriver) codriver = new R.CoDriver([], { voice: settings.voice, vol: settings.vol });
+    getCodriver();
     codriver.reset(); codriver.unlock();
     let world;
     try { world = await R.buildWorld(st, Q, renderer, prog); }
@@ -434,7 +451,7 @@
   function raceFrame(dt) {
     const w = game.world, veh = game.veh, car = game.car, T = w.track;
     const ev = input.poll(dt, veh.vel.length());
-    const inp = { steer: input.steer, throttle: input.throttle, brake: input.brake, hb: input.hb, analog: input.analog, shiftUp: false, shiftDown: false };
+    const inp = { steer: input.steer, throttle: input.throttle, brake: input.brake, hb: input.hb, analog: input.analog, sens: settings.steerSens, shiftUp: false, shiftDown: false };
     ev.forEach(c => {
       if (c === 'KeyC') cycleCam(); else if (c === 'KeyR') resetToRoad(true);
       else if (c === 'KeyE' || c === 'ShiftRight') inp.shiftUp = true; else if (c === 'KeyQ' || c === 'ControlRight') inp.shiftDown = true;

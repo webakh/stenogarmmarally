@@ -4,6 +4,14 @@
   const R = window.R;
   const G = 9.81;
   const V = () => new THREE.Vector3();
+  /* угол увода, при котором шина на данном покрытии даёт максимум боковой силы (по формуле ниже) */
+  function peakSlip(S) {
+    if (S._apk) return S._apk;
+    const goal = Math.tan(Math.PI / (2 * S.C));
+    let lo = 0, hi = 10;
+    for (let i = 0; i < 40; i++) { const m = (lo + hi) / 2, f = m - .4 * (m - Math.atan(m)); if (f < goal) lo = m; else hi = m; }
+    return (S._apk = R.clamp(lo / S.B, .08, .3));
+  }
 
   R.Vehicle = function (spec, model) {
     const P = spec.phys, d = spec.dims, geo = model.geo;
@@ -70,14 +78,27 @@
       this.vf = vf;
 
       // ---- рулевое ----
-      let sf = 1 / (1 + vf * vf / (assist ? 600 : 1200)); if (inp.analog) sf = Math.sqrt(sf);
-      let target = inp.steer * P.steer * sf;
-      if (assist && Math.abs(vf) > 3) {
-        const beta = Math.atan2(this.vel.dot(right), Math.abs(vf));
-        target += R.clamp(beta * .55, -.28, .28);
+      // Как в реальной машине: угол колёс = руль × передаточное число. Помощник не «зажимает»
+      // руль по скорости, а держит передние шины в окне сцепления: полный ход руля даёт
+      // максимальную боковую силу на любой скорости, а при заносе окно смещается — получается
+      // естественное контрруление.
+      const sens = inp.sens || 1;
+      let target = inp.steer * P.steer;
+      if (assist && vf > 2.5 && !inp.hb) {
+        const a = -this.wheels[0].mount.z;
+        const vlatF = this.vel.dot(right) - this.w.dot(up) * a;
+        const betaF = Math.atan2(vlatF, vf);
+        const S = this.wheels[0].surf || R.SURF.gravel;
+        const win = peakSlip(S) * (1 + .12 * sens) + Math.max(0, 9 - vf) * .07;
+        target = R.clamp(target, betaF - win, betaF + win);
+      } else if (!assist) {
+        let sf = 1 / (1 + vf * vf / (2600 * sens)); if (inp.analog) sf = Math.sqrt(sf);
+        target *= sf;
       }
       target = R.clamp(target, -P.steer, P.steer);
-      this.steerA = R.damp(this.steerA, target, 14, dt);
+      // скорость рейки ограничена (≈ 2.4 рад/с на колёсах), плюс небольшое сглаживание
+      const maxRate = (P.steerRate || 2.4) * dt;
+      this.steerA += R.clamp(R.damp(this.steerA, target, 22, dt) - this.steerA, -maxRate, maxRate);
 
       // ---- коробка ----
       let thr = inp.throttle, brk = inp.brake;

@@ -148,6 +148,7 @@
       disc: S('#77797c', { metalness: .8, roughness: .45 }),
       caliper: S(spec.era === 'classic' ? '#c9a227' : '#d6261d', { metalness: .3, roughness: .45 }),
       flap: S(p.flap, { roughness: .8 }),
+      liner: S('#0b0b0c', { metalness: 0, roughness: .95, envMapIntensity: .1, side: THREE.DoubleSide }),
       head: new THREE.MeshStandardMaterial({ color: R.C('#e8eef2'), emissive: R.C('#fff6dc'), emissiveIntensity: .6, roughness: .2, metalness: .3, envMap: env }),
       tail: new THREE.MeshStandardMaterial({ color: R.C('#6a0b0b'), emissive: R.C('#ff1a10'), emissiveIntensity: .35, roughness: .3 }),
       pod: new THREE.MeshStandardMaterial({ color: R.C('#dfe7ee'), emissive: R.C('#fff3d0'), emissiveIntensity: 0, roughness: .15, metalness: .4, envMap: env }),
@@ -263,9 +264,31 @@
   /* ---------- Колесо ---------- */
   function makeWheel(Rw, w, M, side, era) {
     const pivot = new THREE.Group(), spin = new THREE.Group(); pivot.add(spin);
-    const tire = new THREE.Mesh(new THREE.CylinderGeometry(Rw, Rw, w, 24, 1).rotateZ(Math.PI / 2), M.tire); spin.add(tire);
-    const wall = new THREE.Mesh(new THREE.TorusGeometry(Rw * .86, Rw * .13, 6, 24).rotateY(Math.PI / 2), M.tire);
-    wall.position.x = side * w * .42; spin.add(wall);
+    // шина: профиль с выпуклой боковиной и скруглёнными плечами, протектор — текстурой
+    if (!M.tireT) {
+      const c = R.makeCanvas(512, 128), x = c.getContext('2d');
+      x.fillStyle = '#1a1a1a'; x.fillRect(0, 0, 512, 128);
+      x.fillStyle = '#0a0a0a';
+      for (let i = 0; i < 28; i++) {
+        const u = i / 28 * 512;
+        // шашки гравийного протектора в шахматном порядке
+        x.fillRect(u + 2, 40, 9, 20); x.fillRect(u + 9, 68, 9, 20);
+        x.fillRect(u, 61, 18, 4);
+      }
+      x.fillStyle = '#262626'; x.fillRect(0, 0, 512, 24); x.fillRect(0, 104, 512, 24); // боковины чуть светлее
+      M.tireT = R.canvasTex(c, false); M.tireT.wrapS = THREE.RepeatWrapping;
+      M.tireP = new THREE.MeshStandardMaterial({ map: M.tireT, bumpMap: M.tireT, bumpScale: .02, color: R.C('#ffffff'), metalness: 0, roughness: .95, envMap: M.tire.envMap, envMapIntensity: .2, side: THREE.DoubleSide });
+    }
+    const rr = Rw * .64, h2 = w / 2, rc = Math.min(.045, Rw * .13), prof = [];
+    prof.push(new THREE.Vector2(rr, -h2 + .01));
+    for (let k = 0; k <= 4; k++) { const t = k / 4; prof.push(new THREE.Vector2(rr + (Rw - rc - rr) * t, -h2 - Math.sin(t * Math.PI) * .012)); }
+    for (let k = 1; k <= 5; k++) { const a = k / 5 * Math.PI / 2; prof.push(new THREE.Vector2(Rw - rc + rc * Math.sin(a), -h2 + rc - rc * Math.cos(a))); }
+    for (let k = 0; k <= 5; k++) { const a = k / 5 * Math.PI / 2; prof.push(new THREE.Vector2(Rw - rc + rc * Math.cos(a), h2 - rc + rc * Math.sin(a))); }
+    for (let k = 1; k <= 4; k++) { const t = k / 4; prof.push(new THREE.Vector2(Rw - rc - (Rw - rc - rr) * t, h2 + Math.sin(t * Math.PI) * .012)); }
+    prof.push(new THREE.Vector2(rr, h2 - .01));
+    const tg = new THREE.LatheGeometry(prof, 36); tg.rotateZ(-Math.PI / 2);
+    { const uv = tg.attributes.uv; for (let q = 0; q < uv.count; q++) uv.setXY(q, uv.getX(q) * 2, uv.getY(q)); }
+    const tire = new THREE.Mesh(tg, M.tireP); spin.add(tire);
     const barrel = new THREE.Mesh(new THREE.CylinderGeometry(Rw * .66, Rw * .66, w * .92, 18, 1, true).rotateZ(Math.PI / 2), M.rimDark); spin.add(barrel);
     const lip = new THREE.Mesh(new THREE.TorusGeometry(Rw * .655, .014, 6, 24).rotateY(Math.PI / 2), M.rim); lip.position.x = side * (w / 2 - .02); spin.add(lip);
     const n = era === 'classic' ? 8 : 6;
@@ -480,35 +503,89 @@
     const xf = d.wb / 2 + d.sh, xr = -d.wb / 2 + d.sh, yBot = Rw * .62, ra = Rw + .085;
     const top = P.top.map(p => [p[0] * L, p[1] * H]);
     top[0][1] = yBot; top[top.length - 1][1] = yBot;
-    const pts = top.slice();
-    const arch = xa => { pts.push([xa + ra, yBot]); for (let i = 0; i <= 14; i++) { const a = i / 14 * Math.PI; pts.push([xa + ra * Math.cos(a), Rw + ra * Math.sin(a)]); } pts.push([xa - ra, yBot]); };
-    arch(xf); arch(xr);
-    const shape = new THREE.Shape(pts.map(p => new THREE.Vector2(p[0], p[1])));
-    const bd = W - .1;
-    const bg = new THREE.ExtrudeGeometry(shape, { depth: bd, bevelEnabled: true, bevelThickness: .05, bevelSize: .04, bevelSegments: 3, steps: 1, curveSegments: 4 });
-    bg.translate(0, 0, -bd / 2);
-    add(new THREE.Mesh(bg, M.paint));
-    // боковые ливреи
-    const dg = new THREE.ShapeGeometry(shape);
-    let mnx = 1e9, mxx = -1e9, mny = 1e9, mxy = -1e9; pts.forEach(p => { mnx = Math.min(mnx, p[0]); mxx = Math.max(mxx, p[0]); mny = Math.min(mny, p[1]); mxy = Math.max(mxy, p[1]); });
-    const pa = dg.attributes.position, uv = dg.attributes.uv;
-    for (let i = 0; i < pa.count; i++) uv.setXY(i, (pa.getX(i) - mnx) / (mxx - mnx), (pa.getY(i) - mny) / (mxy - mny));
+    // ---- кузов: сечения вдоль машины (скруглённые борта и плечи, сужение носа и кормы в плане) ----
+    const topC = top.slice(1, -1).sort((a, b) => a[0] - b[0]);
+    const yTopAt = x => {
+      if (x <= topC[0][0]) return topC[0][1];
+      for (let i = 1; i < topC.length; i++) if (x <= topC[i][0]) { const a = topC[i - 1], b = topC[i], t = (x - a[0]) / Math.max(1e-6, b[0] - a[0]); return a[1] + (b[1] - a[1]) * t; }
+      return topC[topC.length - 1][1];
+    };
+    const x0 = topC[0][0], x1 = topC[topC.length - 1][0];
+    const halfW = x => { const u = Math.abs(x) / (L / 2), k = u > .76 ? Math.pow((u - .76) / .24, 2) : 0; return W / 2 * (1 - k * (x > 0 ? .17 : .1)); };
+    const archY = (x, xa) => Math.abs(x - xa) <= ra ? Rw + Math.sqrt(Math.max(0, ra * ra - (x - xa) * (x - xa))) : yBot;
+    const st = [];
+    const inArch = x => Math.abs(x - xf) < ra + .004 || Math.abs(x - xr) < ra + .004;
+    for (let i = 0; i <= 44; i++) { const x = x0 + (x1 - x0) * i / 44; if (!inArch(x)) st.push({ x, yb: yBot }); }
+    topC.forEach(p => { if (!inArch(p[0]) && p[0] > x0 + .01 && p[0] < x1 - .01) st.push({ x: p[0], yb: yBot }); });
+    [xf, xr].forEach(xa => {
+      st.push({ x: xa - ra - .003, yb: yBot }, { x: xa + ra + .003, yb: yBot });
+      for (let i = 0; i <= 16; i++) { const x = xa - ra * Math.cos(i / 16 * Math.PI); st.push({ x: x + (i === 0 ? .001 : i === 16 ? -.001 : 0), yb: archY(x, xa) }); }
+    });
+    st.sort((a, b) => a.x - b.x);
+    for (let i = st.length - 1; i > 0; i--) if (Math.abs(st[i].x - st[i - 1].x) < .0005 && st[i].yb === st[i - 1].yb) st.splice(i, 1);
+    const NJ = 18, NU = 5, NL = 6, ring = 2 * NJ;
+    const bodyPos = [], bodyUv = [], mxy = Math.max.apply(null, topC.map(p => p[1]));
+    const secPt = (s, j) => {
+      const th = -Math.PI / 2 + Math.PI * (j <= NJ ? j : 2 * NJ - j) / NJ, side = j <= NJ ? 1 : -1;
+      const yt = yTopAt(s.x), ym = yBot + (yt - yBot) * .58, hw = halfW(s.x), c = Math.max(0, Math.cos(th)), sn = Math.sin(th);
+      let z, y;
+      if (sn >= 0) { z = hw * Math.pow(c, 2 / NU); y = ym + (yt - ym) * Math.pow(sn, 2 / NU); }
+      else { z = hw * Math.pow(c, 2 / NL); y = ym - (ym - yBot) * Math.pow(-sn, 2 / NL); }
+      return [s.x, Math.max(y, s.yb), z * side];
+    };
+    st.forEach(s => { for (let j = 0; j < ring; j++) { const p = secPt(s, j); bodyPos.push(p[0], p[1], p[2]); bodyUv.push((p[0] - x0) / (x1 - x0), (p[1] - yBot) / (mxy - yBot)); } });
+    const idxPaint = [], idxR = [], idxL = [];
+    const livJ = j => { const th = (j - NJ / 2) / NJ * 180; return th > -62 && th < 52; }; // доля сечения, на которую ложится ливрея
+    for (let i = 0; i < st.length - 1; i++) for (let j = 0; j < ring; j++) {
+      const j2 = (j + 1) % ring, a = i * ring + j, b = (i + 1) * ring + j, c = (i + 1) * ring + j2, d = i * ring + j2;
+      const jm = j + .5, arr = jm <= NJ ? (livJ(jm) ? idxR : idxPaint) : (livJ(2 * NJ - jm) ? idxL : idxPaint);
+      arr.push(a, b, c, a, c, d);
+    }
+    // торцы (отдельные вершины, чтобы не смазывать нормали бортов)
+    const capStart = bodyPos.length / 3;
+    [[0, false], [st.length - 1, true]].forEach(([si, front]) => {
+      const base = bodyPos.length / 3, s = st[si];
+      let cy = 0; for (let j = 0; j < ring; j++) cy += bodyPos[(si * ring + j) * 3 + 1]; cy /= ring;
+      bodyPos.push(s.x, cy, 0); bodyUv.push(front ? 1 : 0, .5);
+      for (let j = 0; j < ring; j++) { const q = (si * ring + j) * 3; bodyPos.push(bodyPos[q], bodyPos[q + 1], bodyPos[q + 2]); bodyUv.push(front ? 1 : 0, .5); }
+      for (let j = 0; j < ring; j++) { const p1 = base + 1 + j, p2 = base + 1 + (j + 1) % ring; if (front) idxPaint.push(base, p2, p1); else idxPaint.push(base, p1, p2); }
+    });
+    const bg = new THREE.BufferGeometry();
+    bg.setAttribute('position', new THREE.Float32BufferAttribute(bodyPos, 3));
+    bg.setAttribute('uv', new THREE.Float32BufferAttribute(bodyUv, 2));
+    bg.setIndex(idxPaint.concat(idxR, idxL));
+    bg.addGroup(0, idxPaint.length, 0); bg.addGroup(idxPaint.length, idxR.length, 1); bg.addGroup(idxPaint.length + idxR.length, idxL.length, 2);
+    bg.computeVertexNormals();
+    // сглаженные нормали торцов портят свет — делаем их плоскими
+    { const nn = bg.attributes.normal; for (let q = capStart; q < nn.count; q++) { const front = q >= capStart + ring + 1; nn.setXYZ(q, front ? 1 : -1, 0, 0); } }
     const livR = new THREE.MeshStandardMaterial({ map: drawLivery(spec, false), metalness: .25, roughness: .33, envMap: env, envMapIntensity: .9 });
-    const livL = new THREE.MeshStandardMaterial({ map: drawLivery(spec, true), metalness: .25, roughness: .33, envMap: env, envMapIntensity: .9, side: THREE.BackSide });
-    const dR = new THREE.Mesh(dg, livR); dR.position.z = W / 2 + .004; shell.add(dR);
-    const dL = new THREE.Mesh(dg, livL); dL.position.z = -W / 2 - .004; shell.add(dL);
+    const livL = new THREE.MeshStandardMaterial({ map: drawLivery(spec, true), metalness: .25, roughness: .33, envMap: env, envMapIntensity: .9 });
+    add(new THREE.Mesh(bg, [M.paint, livR, livL]));
     M.liv = [livR, livL];
+    // подкрылки: закрывают сквозной просвет через колёсные ниши
+    const trkIn = (W - .26) / 2 - .17;
+    [xf, xr].forEach(xa => {
+      const sh = new THREE.Shape(); sh.moveTo(xa - ra, yBot - .02); sh.lineTo(xa - ra, Rw); sh.absarc(xa, Rw, ra, Math.PI, 0, true); sh.lineTo(xa + ra, yBot - .02); sh.closePath();
+      const lg = new THREE.ShapeGeometry(sh, 12);
+      [-1, 1].forEach(s => { const m = new THREE.Mesh(lg, M.liner); m.position.z = s * trkIn; shell.add(m); });
+    });
+    // ширина кузова в точке (для навесных деталей)
+    const zAt = (x, y) => { const s = { x, yb: yBot }; let best = 0; for (let j = 0; j <= NJ; j++) { const p = secPt(s, j); if (Math.abs(p[1] - y) < .06) best = Math.max(best, p[2]); } return best || halfW(x); };
 
-    // стёкла
+    // стёкла: боковины заваливаются внутрь (как у настоящих машин), низ уходит в кузов
     const gp = P.glass.map(p => new THREE.Vector2(p[0] * L, p[1] * H));
-    const gw = W - .3;
+    const gw = W - .4, tumble = .2;
+    let gyb = 1e9; gp.forEach(p => { gyb = Math.min(gyb, p.y); });
+    const gz = y => gw / 2 * (1 - tumble * R.clamp((y - gyb) / (H - gyb), 0, 1));
     const gg = new THREE.ExtrudeGeometry(new THREE.Shape(gp), { depth: gw - .06, bevelEnabled: true, bevelThickness: .03, bevelSize: .03, bevelSegments: 2, steps: 1 });
-    gg.translate(0, 0, -(gw - .06) / 2); add(new THREE.Mesh(gg, M.glass), cabin);
-    const roof = new THREE.Mesh(new THREE.BoxGeometry((P.roof[1] - P.roof[0]) * L, .045, gw + .03), M.roof);
+    gg.translate(0, 0, -(gw - .06) / 2);
+    { const pa = gg.attributes.position; for (let q = 0; q < pa.count; q++) { let y = pa.getY(q); pa.setZ(q, pa.getZ(q) * (1 - tumble * R.clamp((y - gyb) / (H - gyb), 0, 1))); if (y < gyb + .03) pa.setY(q, y - .06); } gg.computeVertexNormals(); }
+    add(new THREE.Mesh(gg, M.glass), cabin);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry((P.roof[1] - P.roof[0]) * L, .045, gw * (1 - tumble) + .05), M.roof);
     roof.position.set((P.roof[0] + P.roof[1]) / 2 * L, H + .018, 0); add(roof, cabin);
-    if (P.bp != null) { const b = new THREE.Mesh(new THREE.BoxGeometry(.09, H - gp[gp.length - 1].y, gw + .03), M.black); b.position.set(P.bp * L, (H + gp[gp.length - 1].y) / 2, 0); add(b, cabin); }
+    if (P.bp != null) { const b = new THREE.Mesh(new THREE.BoxGeometry(.09, H - gp[gp.length - 1].y, gw * (1 - tumble / 2) + .03), M.black); b.position.set(P.bp * L, (H + gp[gp.length - 1].y) / 2, 0); add(b, cabin); }
     const pillar = (a, b, m) => [-1, 1].forEach(s => {
-      const t = R.tube(new THREE.Vector3(a.x, a.y, s * (gw / 2 + .01)), new THREE.Vector3(b.x, b.y, s * (gw / 2 + .01)), .035, m, 6); add(t, cabin);
+      const t = R.tube(new THREE.Vector3(a.x, a.y, s * (gz(a.y) + .01)), new THREE.Vector3(b.x, b.y, s * (gz(b.y) + .01)), .035, m, 6); add(t, cabin);
     });
     const wsB = gp[gp.length - 1], wsT = gp[gp.length - 2];
     pillar(wsB, wsT, M.paint); pillar(gp[0], gp[1], M.paint);
@@ -532,21 +609,24 @@
       add(h); heads.push(h);
       const t = new THREE.Mesh(new THREE.BoxGeometry(.06, .1, .3), M.tail); t.position.set(tlx - .02, tly, s * (W / 2 - .25)); add(t);
       // зеркала
-      const mr = new THREE.Mesh(new THREE.BoxGeometry(.13, .09, .16), M.paint); mr.position.set(wsB.x - .12, wsB.y + .07, s * (W / 2 + .05)); add(mr, cabin);
+      const mr = new THREE.Mesh(new THREE.BoxGeometry(.13, .09, .16), M.paint); mr.position.set(wsB.x - .12, wsB.y + .07, s * (gz(wsB.y) + .11)); add(mr, cabin);
+      const ma = R.tube(new THREE.Vector3(wsB.x - .1, wsB.y + .03, s * (gz(wsB.y) - .02)), new THREE.Vector3(wsB.x - .12, wsB.y + .06, s * (gz(wsB.y) + .06)), .015, M.black, 5); add(ma, cabin);
       // юбки
-      const sk = new THREE.Mesh(new THREE.BoxGeometry(xf - xr - ra * 2 - .1, .09, .06), M.black); sk.position.set((xf + xr) / 2, yBot + .03, s * (W / 2 + .005)); add(sk);
+      const sk = new THREE.Mesh(new THREE.BoxGeometry(xf - xr - ra * 2 - .1, .09, .06), M.black); sk.position.set((xf + xr) / 2, yBot + .03, s * (Math.min(W / 2, zAt((xf + xr) / 2, yBot + .06)) + .01)); add(sk);
     });
     const grille = new THREE.Mesh(new THREE.BoxGeometry(.05, .16, W - .95), M.black); grille.position.set(hlx + .02, hly - .07, 0); add(grille);
-    const split = new THREE.Mesh(new THREE.BoxGeometry(.3, .045, W - .1), M.black); split.position.set(L / 2 - .1, yBot + .02, 0); add(split);
-    const diff = new THREE.Mesh(new THREE.BoxGeometry(.3, .07, W - .3), M.black); diff.position.set(-L / 2 + .1, yBot + .04, 0); add(diff);
-    const rbump = new THREE.Mesh(new THREE.BoxGeometry(.1, .17, W - .12), M.black); rbump.position.set(-L / 2 - .015, yBot + .13, 0); add(rbump);
-    const fbump = new THREE.Mesh(new THREE.BoxGeometry(.1, .15, W - .12), M.black); fbump.position.set(L / 2 + .01, yBot + .12, 0); add(fbump);
+    const wF = 2 * halfW(L / 2) - .02, wR = 2 * halfW(-L / 2) - .02;
+    const split = new THREE.Mesh(new THREE.BoxGeometry(.3, .045, wF - .06), M.black); split.position.set(L / 2 - .1, yBot + .02, 0); add(split);
+    const diff = new THREE.Mesh(new THREE.BoxGeometry(.3, .07, wR - .25), M.black); diff.position.set(-L / 2 + .1, yBot + .04, 0); add(diff);
+    const rbump = new THREE.Mesh(new THREE.BoxGeometry(.1, .17, wR), M.black); rbump.position.set(-L / 2 - .015, yBot + .13, 0); add(rbump);
+    const fbump = new THREE.Mesh(new THREE.BoxGeometry(.1, .15, wF), M.black); fbump.position.set(L / 2 + .01, yBot + .12, 0); add(fbump);
     const plate = new THREE.Mesh(new THREE.BoxGeometry(.02, .12, .5), new THREE.MeshStandardMaterial({ map: plateTex(spec), roughness: .4 })); plate.position.set(-L / 2 - .03, tly - .14, 0); add(plate);
     // расширители арок
     const flareShape = new THREE.Shape(); flareShape.absarc(0, 0, ra + .07, 0, Math.PI, false); flareShape.absarc(0, 0, ra - .01, Math.PI, 0, true);
     const fg = new THREE.ExtrudeGeometry(flareShape, { depth: .14, bevelEnabled: true, bevelSize: .015, bevelThickness: .015, bevelSegments: 1, curveSegments: 16 });
     [xf, xr].forEach(xa => [-1, 1].forEach(s => {
-      const f = new THREE.Mesh(fg, spec.era === 'modern' ? M.paint : M.black); f.position.set(xa, Rw, s > 0 ? W / 2 - .07 : -W / 2 - .07); add(f);
+      const zc = Math.min(W / 2, zAt(xa + ra * .9, Rw + ra * .35)) + .01;
+      const f = new THREE.Mesh(fg, spec.era === 'modern' ? M.paint : M.black); f.position.set(xa, Rw, s > 0 ? zc - .07 : -zc - .07); add(f);
       const fl = new THREE.Mesh(new THREE.BoxGeometry(.012, yBot - .02, .32), M.flap); fl.position.set(xa - ra - .04, (yBot + .06) / 2 + .02, s * (W / 2 - .2)); add(fl);
     }));
     // антикрыло
@@ -695,7 +775,7 @@
     // в виде из салона срезаем кузов выше линии окон, чтобы его верх не перекрывал интерьер
     const clip = new THREE.Plane(), clipMats = [];
     const skip = new Set(); [cabin, interior.group].forEach(gr => gr.traverse(o => skip.add(o)));
-    shell.traverse(o => { if (o.isMesh && !skip.has(o) && o.material && !Array.isArray(o.material) && clipMats.indexOf(o.material) < 0) clipMats.push(o.material); });
+    shell.traverse(o => { if (o.isMesh && !skip.has(o) && o.material) [].concat(o.material).forEach(m => { if (clipMats.indexOf(m) < 0) clipMats.push(m); }); });
     const cUp = new THREE.Vector3(), cP = new THREE.Vector3(), beltY = A.belt + .012;
     return {
       spec, root, shell, cabin, M, wheels, interior, eye, hood, bumper, heads, podLamps, flame, geo, baseColors,
